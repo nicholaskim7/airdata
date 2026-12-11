@@ -75,6 +75,23 @@
   .seg { display: inline-flex; gap: 4px; }
   .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .rings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .ring { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 8px 14px; border-radius: 14px;
+    background: var(--surface-1); border: 1px solid var(--border); cursor: pointer; color: var(--text-primary); min-width: 0; }
+  .ring:hover { border-color: var(--text-secondary); }
+  .ring[aria-expanded="true"] { border-color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--text-primary); }
+  .ring svg { width: 100%; max-width: 150px; height: auto; display: block; }
+  .ring .arc { animation: ring-sweep .8s cubic-bezier(.2,.7,.2,1); }
+  @keyframes ring-sweep { from { stroke-dashoffset: var(--empty); } }
+  @media (prefers-reduced-motion: reduce) { .ring .arc { animation: none; } }
+  .ring-value { fill: var(--text-primary); font-size: 30px; font-weight: 650; }
+  .ring-unit { fill: var(--text-secondary); font-size: 14px; font-weight: 500; }
+  .ring-label { font-weight: 600; font-size: 14px; margin-top: 6px; }
+  .ring-sub { font-size: 12px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .detail { margin-top: 12px; }
+  .detail-title { font-weight: 650; font-size: 15px; margin-bottom: 8px; }
+  .detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 13px; }
+  @media (max-width: 560px) { .rings { gap: 8px; } .ring { padding: 12px 4px 10px; } .ring-label { font-size: 13px; } }
   @media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
   .label { color: var(--text-secondary); font-size: 13px; }
   .hero { font-size: 56px; font-weight: 650; line-height: 1.05; margin: 6px 0 4px; }
@@ -172,7 +189,7 @@ const ZONES = {
 };
 const STAGES = [['DEEP', 'Deep', '--series-1'], ['REM', 'REM', '--series-2'], ['LIGHT', 'Light', '--series-3'],
   ['AWAKE', 'Awake', '--series-4'], ['ASLEEP', 'Asleep', '--series-3'], ['RESTLESS', 'Restless', '--series-4']];
-let state = { days: [], idx: -1, range: 30, me: null, hosted: false };
+let state = { days: [], idx: -1, range: 30, me: null, hosted: false, open: localStorage.getItem('airdata-open') || null };
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const api = (url, opts = {}) => fetch(url, { ...opts, headers: { 'X-Airdata': '1', 'Content-Type': 'application/json', ...(opts.headers || {}) } });
 
@@ -231,6 +248,31 @@ async function load() {
   if (state.hosted) renderBanners();
 }
 
+// ---- rings: one score each, fraction 0..1 of the circle; tap to open its details below.
+const RING_R = 52, RING_C = 2 * Math.PI * RING_R;
+function ring(key, label, frac, value, unit, color, sub) {
+  const f = frac == null ? 0 : Math.max(0, Math.min(1, frac));
+  const pressed = state.open === key;
+  return `<button class="ring" data-ring="${key}" aria-expanded="${pressed}" aria-controls="detail" aria-label="${label} ${value}${unit}. ${sub}. Show details">
+    <svg viewBox="0 0 128 128" aria-hidden="true">
+      <circle cx="64" cy="64" r="${RING_R}" fill="none" stroke="var(--border)" stroke-width="11"/>
+      ${f > 0 ? `<circle class="arc" cx="64" cy="64" r="${RING_R}" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round"
+        transform="rotate(-90 64 64)" stroke-dasharray="${RING_C}" stroke-dashoffset="${RING_C * (1 - f)}" style="--empty:${RING_C}"/>` : ''}
+      <text x="64" y="64" text-anchor="middle" dominant-baseline="central" class="ring-value">${value}<tspan class="ring-unit" dx="1">${unit}</tspan></text>
+    </svg>
+    <span class="ring-label">${label}</span>
+    <span class="ring-sub">${sub}</span>
+  </button>`;
+}
+
+function wireRings() {
+  document.querySelectorAll('.ring').forEach((b) => b.onclick = () => {
+    state.open = state.open === b.dataset.ring ? null : b.dataset.ring;
+    localStorage.setItem('airdata-open', state.open || '');
+    render();
+  });
+}
+
 function render() {
   if (!state.days.length) {
     $('#content').innerHTML = state.hosted
@@ -252,13 +294,10 @@ function render() {
   const zoneTotal = d.zoneMinutes.reduce((a, b) => a + b, 0);
   const zoneBar = d.zoneMinutes.map((m, i) => m ? `<div style="flex:${m};background:var(--seq-${i + 1})" title="Zone ${i + 1}: ${m} min"></div>` : '').join('');
 
-  $('#content').innerHTML = `
-  <div class="grid3">
-    <div class="card">
-      <div class="label">Recovery</div>
-      <div class="hero">${d.recovery == null ? '–' : d.recovery + '<span class="unit">%</span>'}</div>
-      <span class="status"><span class="dot" style="background:${zc}"></span>${z.icon} ${z.label}</span>
-      <div class="thinbar"><div style="flex:${d.recovery ?? 0};background:${zc}"></div><div style="flex:${100 - (d.recovery ?? 0)};background:var(--track)"></div></div>
+  const open = state.open;
+  const details = {
+    recovery: `
+      <div class="detail-head"><span class="status"><span class="dot" style="background:${zc}"></span>${z.icon} ${z.label}</span><span class="muted">vs. your last 30 days</span></div>
       <div class="rows">
         <div class="row"><span class="muted">HRV</span><span>${f0(d.hrvMs, ' ms')} <span class="muted">/ ${f0(d.hrvBaselineMs, ' ms')} avg</span></span></div>
         <div class="row"><span class="muted">Resting HR</span><span>${f0(d.restingHr, ' bpm')} <span class="muted">/ ${f0(d.restingHrBaseline, ' bpm')} avg</span></span></div>
@@ -266,12 +305,8 @@ function render() {
         <div class="row"><span class="muted">Skin temp</span><span>${d.skinTempDeviationC == null ? '–' : (d.skinTempDeviationC > 0 ? '+' : '') + d.skinTempDeviationC.toFixed(1) + ' °C'}</span></div>
         <div class="row"><span class="muted">SpO₂</span><span>${f0(d.spo2, '%')}</span></div>
       </div>
-      ${(d.flags || []).map((f) => `<div class="flag">⚠ ${esc(f)}</div>`).join('')}
-    </div>
-    <div class="card">
-      <div class="label">Strain</div>
-      <div class="value">${f1(d.strain)}<span class="unit"> / 21</span></div>
-      <div class="thinbar"><div style="flex:${d.strain ?? 0};background:var(--series-1)"></div><div style="flex:${21 - (d.strain ?? 0)};background:var(--track)"></div></div>
+      ${(d.flags || []).map((f) => `<div class="flag">⚠ ${esc(f)}</div>`).join('')}`,
+    strain: `
       <div class="rows">
         <div class="row"><span class="muted">Peak HR</span><span>${f0(d.maxHr, ' bpm')}</span></div>
         <div class="row"><span class="muted">Steps</span><span>${d.steps == null ? '–' : d.steps.toLocaleString()}</span></div>
@@ -280,20 +315,29 @@ function render() {
       <div class="label" style="margin-top:12px">Heart-rate zones · ${zoneTotal} min</div>
       <div class="thinbar">${zoneBar || '<div style="flex:1;background:var(--track)"></div>'}</div>
       <div class="legend">${d.zoneMinutes.map((m, i) => `<span><i style="background:var(--seq-${i + 1})"></i>Z${i + 1} ${m}m</span>`).join('')}</div>
-      <div class="workouts">${(d.workouts || []).map((w) => `<div class="row"><span>${esc(w.start)} ${esc(w.name)} · ${w.minutes} min${w.avgHr ? ' · avg ' + w.avgHr : ''}${w.peakHr ? ' · peak ' + w.peakHr : ''}</span><span>${w.strain.toFixed(1)}</span></div>`).join('')}</div>
-    </div>
-    <div class="card">
-      <div class="label">Sleep</div>
-      <div class="value">${d.sleepPerformance == null ? '–' : d.sleepPerformance + '<span class="unit">%</span>'}</div>
-      <div class="muted">${hm(d.sleepHours)} of ${hm(d.sleepNeedHours)} needed</div>
+      ${(d.workouts || []).length ? `<div class="label" style="margin-top:14px">Workouts</div>` : ''}
+      <div class="workouts">${(d.workouts || []).map((w) => `<div class="row"><span>${esc(w.start)} ${esc(w.name)} · ${w.minutes} min${w.avgHr ? ' · avg ' + w.avgHr : ''}${w.peakHr ? ' · peak ' + w.peakHr : ''}</span><span>strain ${w.strain.toFixed(1)}</span></div>`).join('')}</div>`,
+    sleep: `
       <div class="rows">
+        <div class="row"><span class="muted">Slept</span><span>${hm(d.sleepHours)} <span class="muted">/ ${hm(d.sleepNeedHours)} needed</span></span></div>
         <div class="row"><span class="muted">In bed</span><span>${d.bedtime ? `${d.bedtime} – ${d.wakeTime}` : '–'}</span></div>
         <div class="row"><span class="muted">Efficiency</span><span>${f0(d.sleepEfficiency, '%')}</span></div>
         ${d.napMinutes ? `<div class="row"><span class="muted">Naps</span><span>${d.napMinutes} min</span></div>` : ''}
       </div>
       ${stageTotal ? `<div class="tallbar">${stageBlocks}</div>
-      <div class="legend">${STAGES.filter(([k]) => d.sleepStages[k]).map(([k, n, v]) => `<span><i style="background:var(${v})"></i>${n} ${hm(d.sleepStages[k] / 60)}</span>`).join('')}</div>` : ''}
-    </div>
+      <div class="legend">${STAGES.filter(([k]) => d.sleepStages[k]).map(([k, n, v]) => `<span><i style="background:var(${v})"></i>${n} ${hm(d.sleepStages[k] / 60)}</span>`).join('')}</div>` : ''}`,
+  };
+
+  $('#content').innerHTML = `
+  <div class="rings" role="group" aria-label="Today's scores">
+    ${ring('recovery', 'Recovery', d.recovery == null ? null : d.recovery / 100, d.recovery == null ? '–' : d.recovery, d.recovery == null ? '' : '%', zc,
+      `${z.icon} ${z.label}`)}
+    ${ring('strain', 'Strain', d.strain == null ? null : d.strain / 21, f1(d.strain), '', 'var(--series-1)', 'of 21')}
+    ${ring('sleep', 'Sleep', d.sleepPerformance == null ? null : d.sleepPerformance / 100, d.sleepPerformance == null ? '–' : d.sleepPerformance,
+      d.sleepPerformance == null ? '' : '%', 'var(--series-7)', d.sleepHours == null ? 'no data' : `${hm(d.sleepHours)} slept`)}
+  </div>
+  <div class="card detail" id="detail" ${open ? '' : 'hidden'}>
+    ${open ? `<div class="detail-title">${{ recovery: 'Recovery', strain: 'Strain', sleep: 'Sleep' }[open]}</div>${details[open]}` : ''}
   </div>
 
   <h2>Trends · last ${state.days.length} days</h2>
@@ -316,6 +360,7 @@ function render() {
   <p class="note">Recovery, strain and sleep need are estimates computed by airdata from Google Health data (HRV, resting heart rate,
   heart rate, sleep). They follow the same ideas as Whoop but are not Whoop's formulas.</p>`;
 
+  wireRings();
   barChart('#cRecovery', state.days.map((x) => x.recovery), {
     max: 100, ticks: [0, 33, 67, 100],
     color: (i) => css((ZONES[state.days[i].recoveryZone] || ZONES.NO_DATA).var),
