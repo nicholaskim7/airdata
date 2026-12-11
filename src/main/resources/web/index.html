@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>airdata</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-0: #f6f6f4;
+    --surface-1: #ffffff;
+    --border: #e4e4e0;
+    --grid: #ececea;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --series-4: #f2a600;
+    --series-7: #6a4ce2;
+    --seq-1: #84b9f3; --seq-2: #519ced; --seq-3: #257de0; --seq-4: #1757ac; --seq-5: #0e3d7e;
+    --track: #e4eefb;
+    --good: #0aac23; --warning: #fbb315; --critical: #dc3c3d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-0: #101010; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-7: #9887ef;
+      --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #338ced; --seq-4: #6aabf1; --seq-5: #b6d5f8;
+      --track: #1d2a3a;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-0: #101010; --surface-1: #191919; --border: #2c2c2c; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05; --series-7: #9887ef;
+    --seq-1: #1757ac; --seq-2: #2370cd; --seq-3: #338ced; --seq-4: #6aabf1; --seq-5: #b6d5f8;
+    --track: #1d2a3a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .viz-root { background: var(--surface-0); color: var(--text-primary); min-height: 100vh;
+    padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left)); }
+  @media (max-width: 560px) { .viz-root { padding-left: 12px; padding-right: 12px; } .hero { font-size: 48px; } header { gap: 8px; } }
+  .banner { border: 1px solid var(--border); background: var(--surface-1); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; font-size: 13px; }
+  .banner a { color: var(--series-1); font-weight: 600; }
+  dialog { border: 1px solid var(--border); border-radius: 14px; background: var(--surface-1); color: var(--text-primary); padding: 20px; width: min(380px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h3 { margin: 0 0 4px; font-size: 16px; }
+  dialog label { display: grid; gap: 4px; margin-top: 12px; font-size: 13px; color: var(--text-secondary); }
+  dialog input, dialog select { font: inherit; color: var(--text-primary); background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; }
+  dialog .actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  dialog .primary { background: var(--series-1); border-color: var(--series-1); color: #fff; font-weight: 600; }
+  dialog .danger { color: var(--critical); }
+  dialog .account { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #formError { color: var(--critical); font-size: 13px; min-height: 1em; margin-top: 8px; }
+  .wrap { max-width: 1120px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  header h1 { font-size: 18px; margin: 0 8px 0 0; font-weight: 650; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .spacer { flex: 1; }
+  button, select { font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; padding: 5px 10px; cursor: pointer; }
+  button:disabled { opacity: .4; cursor: default; }
+  .seg button[aria-pressed="true"] { background: var(--text-primary); color: var(--surface-1); }
+  .seg { display: inline-flex; gap: 4px; }
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
+  .label { color: var(--text-secondary); font-size: 13px; }
+  .hero { font-size: 56px; font-weight: 650; line-height: 1.05; margin: 6px 0 4px; }
+  .value { font-size: 34px; font-weight: 600; line-height: 1.1; margin: 6px 0 4px; }
+  .unit { font-size: 16px; color: var(--text-secondary); font-weight: 500; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .rows { margin-top: 12px; display: grid; gap: 6px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+  .row span:last-child { font-variant-numeric: tabular-nums; }
+  .muted { color: var(--text-secondary); }
+  .flag { font-size: 13px; margin-top: 8px; color: var(--text-primary); }
+  .thinbar { display: flex; gap: 2px; height: 8px; margin-top: 12px; }
+  .thinbar div { border-radius: 999px; min-width: 0; }
+  .tallbar { display: flex; gap: 2px; height: 28px; margin-top: 12px; }
+  .tallbar div { border-radius: 4px; color: #fff; font-size: 12px; font-weight: 600; padding: 0 6px; display: flex;
+    align-items: center; overflow: hidden; white-space: nowrap; min-width: 0; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  h2 { font-size: 15px; margin: 24px 0 10px; font-weight: 650; }
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 180px; overflow: visible; }
+  .chart h3 { font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+  .tick { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .tip { position: absolute; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18); white-space: nowrap;
+    display: none; z-index: 5; color: var(--text-primary); }
+  .stack { display: grid; gap: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-secondary); font-weight: 500; }
+  .workouts { margin-top: 10px; font-size: 13px; display: grid; gap: 4px; }
+  .empty { color: var(--text-secondary); padding: 40px; text-align: center; }
+  .note { font-size: 12px; color: var(--text-secondary); margin-top: 20px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <header>
+    <h1>airdata</h1>
+    <span class="badge" id="demo" hidden>Demo data</span>
+    <span class="spacer"></span>
+    <button id="prev" aria-label="Previous day">‹</button>
+    <strong id="dateLabel"></strong>
+    <button id="next" aria-label="Next day">›</button>
+    <span class="seg" id="range" role="group" aria-label="Trend range">
+      <button data-days="14">14d</button><button data-days="30" aria-pressed="true">30d</button><button data-days="90">90d</button>
+    </span>
+    <button id="theme" aria-label="Toggle theme">◐</button>
+    <span id="account" hidden>
+      <button id="syncBtn" aria-label="Sync now" title="Sync now">↻</button>
+      <button id="settingsBtn" aria-label="Settings" title="Settings">⚙</button>
+    </span>
+  </header>
+
+  <div id="banners"></div>
+  <div id="content"><div class="empty">Loading…</div></div>
+</div>
+<div class="tip" id="tip"></div>
+
+<dialog id="settings">
+  <form id="settingsForm" method="dialog">
+    <h3>Settings</h3>
+    <div class="muted" id="who" style="font-size:13px"></div>
+    <label>Age <input name="age" type="number" min="10" max="100" required></label>
+    <label>Sex (for strain coefficients)
+      <select name="sex"><option value="male">Male</option><option value="female">Female</option></select></label>
+    <label>Max heart rate (leave empty to estimate) <input name="maxHeartRate" type="number" min="120" max="230" id="maxHr"></label>
+    <label>Baseline sleep need, hours <input name="sleepNeedHours" type="number" min="5" max="11" step="0.25" required></label>
+    <div id="formError"></div>
+    <div class="actions">
+      <button type="button" id="cancelSettings">Cancel</button>
+      <button type="submit" class="primary">Save</button>
+    </div>
+    <div class="account">
+      <button type="button" id="signOut">Sign out</button>
+      <button type="button" id="deleteAccount" class="danger">Delete account…</button>
+    </div>
+  </form>
+</dialog>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const css = (v) => getComputedStyle(document.querySelector('.viz-root')).getPropertyValue(v).trim();
+const ZONES = {
+  GREEN: { label: 'Green', icon: '▲', var: '--good' },
+  YELLOW: { label: 'Yellow', icon: '■', var: '--warning' },
+  RED: { label: 'Red', icon: '▼', var: '--critical' },
+  CALIBRATING: { label: 'Calibrating', icon: '…', var: '--text-secondary' },
+  NO_DATA: { label: 'No HRV', icon: '–', var: '--text-secondary' },
+};
+const STAGES = [['DEEP', 'Deep', '--series-1'], ['REM', 'REM', '--series-2'], ['LIGHT', 'Light', '--series-3'],
+  ['AWAKE', 'Awake', '--series-4'], ['ASLEEP', 'Asleep', '--series-3'], ['RESTLESS', 'Restless', '--series-4']];
+let state = { days: [], idx: -1, range: 30, me: null, hosted: false };
+const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const api = (url, opts = {}) => fetch(url, { ...opts, headers: { 'X-Airdata': '1', 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+
+const hm = (h) => { if (h == null) return '–'; const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+const f0 = (v, u = '') => v == null ? '–' : `${Math.round(v)}${u}`;
+const f1 = (v, u = '') => v == null ? '–' : `${v.toFixed(1)}${u}`;
+const fmtDate = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+const short = (d) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+let pollTimer = null;
+async function loadMe() {
+  const r = await fetch('/api/me');
+  if (r.status === 404) return; // local CLI dashboard: no accounts
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) return;
+  state.hosted = true;
+  state.me = await r.json();
+  $('#account').hidden = false;
+  renderBanners();
+}
+
+function renderBanners() {
+  const me = state.me, b = [];
+  if (!me) return;
+  if (me.needsReauth) b.push('Google access expired, so syncing has stopped. <a href="/auth/login">Sign in again</a>');
+  else if (me.syncing && !state.days.length) b.push('Importing your last 30 days from Google Health. This takes a minute or two.');
+  else if (me.syncing) b.push('Syncing…');
+  else if (me.lastSyncError) b.push(esc(me.lastSyncError));
+  $('#banners').innerHTML = b.map((x) => `<div class="banner">${x}</div>`).join('');
+  clearTimeout(pollTimer);
+  if (me.syncing) pollTimer = setTimeout(async () => { await loadMe(); if (!state.me.syncing) load(); }, 4000);
+}
+
+async function load() {
+  const r = await fetch(`/api/metrics?days=${state.range}&tz=${encodeURIComponent(TZ)}`);
+  if (r.status === 401) { location.href = '/'; return; }
+  if (!r.ok) { $('#content').innerHTML = `<div class="empty">${esc(await r.text())}</div>`; return; }
+  const body = await r.json();
+  $('#demo').hidden = !body.demo;
+  const keep = state.idx >= 0 && state.days[state.idx] ? state.days[state.idx].date : null;
+  state.days = body.days;
+  state.idx = keep ? Math.max(0, state.days.findIndex((d) => d.date === keep)) : state.days.length - 1;
+  if (keep && state.days[state.idx]?.date !== keep) state.idx = state.days.length - 1;
+  render();
+  if (state.hosted) renderBanners();
+}
+
+function render() {
+  if (!state.days.length) {
+    $('#content').innerHTML = state.hosted
+      ? '<div class="empty">No data yet. Your history appears here as soon as the first sync finishes.</div>'
+      : '<div class="empty">No data yet. Run <code>airdata sync</code>, then reload.</div>';
+    return;
+  }
+  const d = state.days[state.idx];
+  $('#dateLabel').textContent = fmtDate(d.date);
+  $('#prev').disabled = state.idx === 0;
+  $('#next').disabled = state.idx === state.days.length - 1;
+  const z = ZONES[d.recoveryZone] || ZONES.NO_DATA;
+  const zc = css(z.var);
+  const stageTotal = Object.values(d.sleepStages || {}).reduce((a, b) => a + b, 0);
+  const stageBlocks = STAGES.filter(([k]) => d.sleepStages?.[k]).map(([k, name, v]) => {
+    const min = d.sleepStages[k], pct = min / stageTotal * 100;
+    return `<div style="flex:${min};background:var(${v})" title="${name} ${hm(min / 60)}">${pct >= 9 ? `${Math.round(pct)}%` : ''}</div>`;
+  }).join('');
+  const zoneTotal = d.zoneMinutes.reduce((a, b) => a + b, 0);
+  const zoneBar = d.zoneMinutes.map((m, i) => m ? `<div style="flex:${m};background:var(--seq-${i + 1})" title="Zone ${i + 1}: ${m} min"></div>` : '').join('');
+
+  $('#content').innerHTML = `
+  <div class="grid3">
+    <div class="card">
+      <div class="label">Recovery</div>
+      <div class="hero">${d.recovery == null ? '–' : d.recovery + '<span class="unit">%</span>'}</div>
+      <span class="status"><span class="dot" style="background:${zc}"></span>${z.icon} ${z.label}</span>
+      <div class="thinbar"><div style="flex:${d.recovery ?? 0};background:${zc}"></div><div style="flex:${100 - (d.recovery ?? 0)};background:var(--track)"></div></div>
+      <div class="rows">
+        <div class="row"><span class="muted">HRV</span><span>${f0(d.hrvMs, ' ms')} <span class="muted">/ ${f0(d.hrvBaselineMs, ' ms')} avg</span></span></div>
+        <div class="row"><span class="muted">Resting HR</span><span>${f0(d.restingHr, ' bpm')} <span class="muted">/ ${f0(d.restingHrBaseline, ' bpm')} avg</span></span></div>
+        <div class="row"><span class="muted">Respiratory rate</span><span>${f1(d.respiratoryRate, ' /min')} <span class="muted">/ ${f1(d.respiratoryRateBaseline)} avg</span></span></div>
+        <div class="row"><span class="muted">Skin temp</span><span>${d.skinTempDeviationC == null ? '–' : (d.skinTempDeviationC > 0 ? '+' : '') + d.skinTempDeviationC.toFixed(1) + ' °C'}</span></div>
+        <div class="row"><span class="muted">SpO₂</span><span>${f0(d.spo2, '%')}</span></div>
+      </div>
+      ${(d.flags || []).map((f) => `<div class="flag">⚠ ${esc(f)}</div>`).join('')}
+    </div>
+    <div class="card">
+      <div class="label">Strain</div>
+      <div class="value">${f1(d.strain)}<span class="unit"> / 21</span></div>
+      <div class="thinbar"><div style="flex:${d.strain ?? 0};background:var(--series-1)"></div><div style="flex:${21 - (d.strain ?? 0)};background:var(--track)"></div></div>
+      <div class="rows">
+        <div class="row"><span class="muted">Peak HR</span><span>${f0(d.maxHr, ' bpm')}</span></div>
+        <div class="row"><span class="muted">Steps</span><span>${d.steps == null ? '–' : d.steps.toLocaleString()}</span></div>
+        <div class="row"><span class="muted">HR coverage</span><span>${Math.round(d.heartRateMinutes / 14.4)}% of day</span></div>
+      </div>
+      <div class="label" style="margin-top:12px">Heart-rate zones · ${zoneTotal} min</div>
+      <div class="thinbar">${zoneBar || '<div style="flex:1;background:var(--track)"></div>'}</div>
+      <div class="legend">${d.zoneMinutes.map((m, i) => `<span><i style="background:var(--seq-${i + 1})"></i>Z${i + 1} ${m}m</span>`).join('')}</div>
+      <div class="workouts">${(d.workouts || []).map((w) => `<div class="row"><span>${esc(w.start)} ${esc(w.name)} · ${w.minutes} min${w.avgHr ? ' · avg ' + w.avgHr : ''}${w.peakHr ? ' · peak ' + w.peakHr : ''}</span><span>${w.strain.toFixed(1)}</span></div>`).join('')}</div>
+    </div>
+    <div class="card">
+      <div class="label">Sleep</div>
+      <div class="value">${d.sleepPerformance == null ? '–' : d.sleepPerformance + '<span class="unit">%</span>'}</div>
+      <div class="muted">${hm(d.sleepHours)} of ${hm(d.sleepNeedHours)} needed</div>
+      <div class="rows">
+        <div class="row"><span class="muted">In bed</span><span>${d.bedtime ? `${d.bedtime} – ${d.wakeTime}` : '–'}</span></div>
+        <div class="row"><span class="muted">Efficiency</span><span>${f0(d.sleepEfficiency, '%')}</span></div>
+        ${d.napMinutes ? `<div class="row"><span class="muted">Naps</span><span>${d.napMinutes} min</span></div>` : ''}
+      </div>
+      ${stageTotal ? `<div class="tallbar">${stageBlocks}</div>
+      <div class="legend">${STAGES.filter(([k]) => d.sleepStages[k]).map(([k, n, v]) => `<span><i style="background:var(${v})"></i>${n} ${hm(d.sleepStages[k] / 60)}</span>`).join('')}</div>` : ''}
+    </div>
+  </div>
+
+  <h2>Trends · last ${state.days.length} days</h2>
+  <div class="stack">
+    <div class="card chart" id="cRecovery"><h3>Recovery %</h3></div>
+    <div class="card chart" id="cStrain"><h3>Strain (0–21)</h3></div>
+    <div class="card chart" id="cSleep"><h3>Sleep hours</h3></div>
+  </div>
+
+  <h2>Table</h2>
+  <div class="card" style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Date</th><th>Recovery</th><th>HRV ms</th><th>RHR</th><th>Strain</th><th>Sleep</th><th>Need</th><th>Perf</th><th>Steps</th></tr></thead>
+      <tbody>${state.days.slice().reverse().map((x) => `<tr><td>${short(x.date)}</td>
+        <td>${x.recovery == null ? '–' : x.recovery + '% ' + (ZONES[x.recoveryZone]?.label || '')}</td><td>${f0(x.hrvMs)}</td>
+        <td>${f0(x.restingHr)}</td><td>${f1(x.strain)}</td><td>${hm(x.sleepHours)}</td><td>${hm(x.sleepNeedHours)}</td>
+        <td>${f0(x.sleepPerformance, '%')}</td><td>${x.steps == null ? '–' : x.steps.toLocaleString()}</td></tr>`).join('')}</tbody>
+    </table>
+  </div>
+  <p class="note">Recovery, strain and sleep need are estimates computed by airdata from Google Health data (HRV, resting heart rate,
+  heart rate, sleep). They follow the same ideas as Whoop but are not Whoop's formulas.</p>`;
+
+  barChart('#cRecovery', state.days.map((x) => x.recovery), {
+    max: 100, ticks: [0, 33, 67, 100],
+    color: (i) => css((ZONES[state.days[i].recoveryZone] || ZONES.NO_DATA).var),
+    tip: (i) => { const x = state.days[i], zz = ZONES[x.recoveryZone]; return `<b>${short(x.date)}</b><br>${x.recovery == null ? zz.label : `${zz.icon} ${x.recovery}% ${zz.label}`}<br>HRV ${f0(x.hrvMs, ' ms')} · RHR ${f0(x.restingHr, ' bpm')}`; },
+    legend: [['--good', '▲ Green 67–100'], ['--warning', '■ Yellow 34–66'], ['--critical', '▼ Red 0–33']],
+  });
+  lineChart('#cStrain', state.days.map((x) => x.strain), {
+    max: 21, ticks: [0, 7, 14, 21],
+    tip: (i) => { const x = state.days[i]; return `<b>${short(x.date)}</b><br>Strain ${f1(x.strain)}${x.workouts.length ? '<br>' + x.workouts.map((w) => esc(w.name) + ' ' + w.strain.toFixed(1)).join(', ') : ''}`; },
+  });
+  barChart('#cSleep', state.days.map((x) => x.sleepHours), {
+    max: Math.max(10, ...state.days.map((x) => Math.max(x.sleepHours || 0, x.sleepNeedHours || 0))), ticks: [0, 4, 8],
+    color: () => css('--series-7'), overlay: state.days.map((x) => x.sleepNeedHours),
+    tip: (i) => { const x = state.days[i]; return `<b>${short(x.date)}</b><br>Slept ${hm(x.sleepHours)}<br>Needed ${hm(x.sleepNeedHours)} · ${f0(x.sleepPerformance, '%')}`; },
+    legend: [['--series-7', 'Hours slept'], ['line', 'Sleep need']],
+  });
+}
+
+// ---- charts: one y-axis each, thin marks, rounded data ends at the baseline, hover tooltips.
+let W = 1000; const H = 180, PAD = { l: 34, r: 8, t: 8, b: 22 };
+function frame(el, n, max, ticks) {
+  W = Math.max(320, $(el).clientWidth - 32);
+  const iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
+  const x = (i) => PAD.l + (i + 0.5) * iw / n, y = (v) => PAD.t + ih - (v / max) * ih;
+  let g = ticks.map((t) => `<line class="gridline" x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}"/><text class="tick" x="${PAD.l - 6}" y="${y(t) + 4}" text-anchor="end">${t}</text>`).join('');
+  const every = Math.ceil(n / 8);
+  for (let i = 0; i < n; i += every) g += `<text class="tick" x="${x(i)}" y="${H - 4}" text-anchor="middle">${short(state.days[i].date)}</text>`;
+  return { iw, ih, x, y, g, bw: iw / n };
+}
+function finish(el, svg, n, f, opts) {
+  const host = $(el);
+  host.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${host.querySelector('h3').textContent} chart">${svg}<g class="hits">${
+    Array.from({ length: n }, (_, i) => `<rect data-i="${i}" x="${PAD.l + i * f.bw}" y="0" width="${f.bw}" height="${H - PAD.b}" fill="transparent"/>`).join('')}</g></svg>`);
+  if (opts.legend) host.insertAdjacentHTML('beforeend', `<div class="legend">${opts.legend.map(([v, l]) => v === 'line'
+    ? `<span><i style="height:2px;width:14px;border-radius:0;background:var(--text-secondary);vertical-align:3px"></i>${l}</span>`
+    : `<span><i style="background:var(${v})"></i>${l}</span>`).join('')}</div>`);
+  const tip = $('#tip'), s = host.querySelector('svg');
+  s.querySelectorAll('.hits rect').forEach((r) => {
+    r.addEventListener('mousemove', (e) => { tip.innerHTML = opts.tip(+r.dataset.i); tip.style.display = 'block';
+      tip.style.left = Math.min(e.pageX + 14, innerWidth - tip.offsetWidth - 10) + 'px'; tip.style.top = (e.pageY - 10 - tip.offsetHeight) + 'px';
+      s.querySelectorAll('[data-m]').forEach((m) => m.style.opacity = +m.dataset.m === +r.dataset.i ? 1 : 0.55); });
+    r.addEventListener('mouseleave', () => { tip.style.display = 'none'; s.querySelectorAll('[data-m]').forEach((m) => m.style.opacity = 1); });
+    r.addEventListener('click', () => { state.idx = +r.dataset.i; tip.style.display = 'none'; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    r.style.cursor = 'pointer';
+  });
+}
+function barChart(el, vals, opts) {
+  const n = vals.length, f = frame(el, n, opts.max, opts.ticks);
+  const bw = Math.max(2, Math.min(24, f.bw - 2));
+  let svg = f.g;
+  vals.forEach((v, i) => {
+    if (v == null) return;
+    const top = f.y(Math.min(v, opts.max)), h = f.y(0) - top, r = Math.min(4, bw / 2, h);
+    const x0 = f.x(i) - bw / 2;
+    svg += `<path data-m="${i}" fill="${opts.color(i)}" d="M${x0},${f.y(0)}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${f.y(0)}Z"${i === state.idx ? ` stroke="${css('--text-primary')}" stroke-width="1.5"` : ''}/>`;
+  });
+  if (opts.overlay) {
+    const pts = opts.overlay.map((v, i) => v == null ? null : `${f.x(i)},${f.y(v)}`).filter(Boolean);
+    svg += `<polyline points="${pts.join(' ')}" fill="none" stroke="${css('--text-secondary')}" stroke-width="2" stroke-dasharray="5 4"/>`;
+  }
+  finish(el, svg, n, f, opts);
+}
+function lineChart(el, vals, opts) {
+  const n = vals.length, f = frame(el, n, opts.max, opts.ticks), c = css('--series-1'), surf = css('--surface-1');
+  let svg = f.g, d = '', pen = false;
+  vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${f.x(i)},${f.y(v)}`; pen = true; });
+  svg += `<path d="${d}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+  vals.forEach((v, i) => { if (v != null) svg += `<circle data-m="${i}" cx="${f.x(i)}" cy="${f.y(v)}" r="${i === state.idx ? 5 : 3.5}" fill="${c}" stroke="${surf}" stroke-width="2"/>`; });
+  finish(el, svg, n, f, opts);
+}
+
+$('#prev').onclick = () => { if (state.idx > 0) { state.idx--; render(); } };
+$('#next').onclick = () => { if (state.idx < state.days.length - 1) { state.idx++; render(); } };
+document.querySelectorAll('#range button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#range button').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  state.range = +b.dataset.days; state.idx = -1; load();
+});
+$('#theme').onclick = () => {
+  const root = document.documentElement, dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'light' : 'dark'; localStorage.setItem('airdata-theme', root.dataset.theme); render();
+};
+if (localStorage.getItem('airdata-theme')) document.documentElement.dataset.theme = localStorage.getItem('airdata-theme');
+document.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') $('#prev').click(); if (e.key === 'ArrowRight') $('#next').click(); });
+// ---- account (hosted app only)
+$('#syncBtn').onclick = async () => { await api('/api/sync', { method: 'POST' }); await loadMe(); };
+$('#settingsBtn').onclick = () => {
+  const f = $('#settingsForm'), p = state.me.profile;
+  $('#who').textContent = `Signed in as ${state.me.email}`;
+  f.age.value = p.age; f.sex.value = p.sex; f.sleepNeedHours.value = p.sleepNeedHours;
+  f.maxHeartRate.value = p.maxHeartRate || '';
+  $('#maxHr').placeholder = `Estimated ${state.me.estimatedMaxHeartRate} from age`;
+  $('#formError').textContent = '';
+  $('#settings').showModal();
+};
+$('#cancelSettings').onclick = () => $('#settings').close();
+$('#settingsForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = e.target;
+  const r = await api('/api/profile', { method: 'PUT', body: JSON.stringify({
+    age: +f.age.value, sex: f.sex.value, maxHeartRate: f.maxHeartRate.value ? +f.maxHeartRate.value : 0, sleepNeedHours: +f.sleepNeedHours.value }) });
+  if (!r.ok) { $('#formError').textContent = await r.text(); return; }
+  state.me = await r.json();
+  $('#settings').close();
+  load();
+};
+$('#signOut').onclick = () => {
+  const form = document.createElement('form');
+  form.method = 'POST'; form.action = '/auth/logout';
+  document.body.appendChild(form); form.submit();
+};
+$('#deleteAccount').onclick = async () => {
+  if (!confirm('Delete your airdata account? This erases all your synced data and revokes access to your Google account. It cannot be undone.')) return;
+  const r = await api('/api/account', { method: 'DELETE' });
+  if (r.ok) location.href = '/'; else alert('Could not delete the account. Try again.');
+};
+
+loadMe().then(load);
+setInterval(() => { load(); if (state.hosted) loadMe(); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); if (state.hosted) loadMe(); } });
+</script>
+</body>
+</html>

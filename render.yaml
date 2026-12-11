@@ -1,0 +1,27 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repo.
+# Free web service + external Postgres (Neon) + external scheduler (cron-job.org). See README.md "Hosting".
+services:
+  - type: web
+    name: airdata
+    runtime: docker
+    plan: free
+    region: oregon
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: BASE_URL            # https://<service-name>.onrender.com
+        sync: false
+      - key: DATABASE_URL        # Neon connection string
+        sync: false
+      - key: ENCRYPTION_KEY      # openssl rand -base64 32
+        sync: false
+      - key: CRON_SECRET         # openssl rand -hex 24
+        sync: false
+      - key: ALLOWED_EMAILS      # your Gmail address
+        sync: false
+      - key: SYNC_INTERVAL_MINUTES
+        value: "0"               # the app sleeps when idle; cron-job.org wakes it
