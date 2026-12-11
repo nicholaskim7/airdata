@@ -36,8 +36,11 @@
       <li>Syncs in the background every 15 minutes</li>
       <li>Add it to your home screen to use it like an app</li>
     </ul>
-    <a class="btn" href="/auth/login">Sign in with Google</a>
+    <a class="btn" id="signin" href="/auth/login">Sign in with Google</a>
     <small>Your data is only used to show you these metrics. <a href="/privacy">Privacy</a></small>
   </div>
+<script>
+  document.getElementById('signin').href = '/auth/login?tz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone);
+</script>
 </body>
 </html>

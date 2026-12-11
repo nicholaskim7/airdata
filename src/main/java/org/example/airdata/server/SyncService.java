@@ -32,6 +32,12 @@ public final class SyncService {
     private final ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor();
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
     private final Map<Long, CachedToken> tokens = new ConcurrentHashMap<>();
+    private final Map<Long, int[]> progress = new ConcurrentHashMap<>();
+
+    /** {done, total} days of the sync in progress, or null. */
+    public int[] progress(long userId) {
+        return isSyncing(userId) ? progress.get(userId) : null;
+    }
 
     private record CachedToken(String token, Instant expires) {}
 
@@ -88,6 +94,7 @@ public final class SyncService {
                 syncNow(userId);
             } finally {
                 running.remove(userId);
+                progress.remove(userId);
             }
         });
     }
@@ -102,7 +109,8 @@ public final class SyncService {
             if (u == null) return;
             LocalDate today = LocalDate.now(zone(u.timezone()));
             Syncer syncer = new Syncer(new HealthApiClient(tokenProvider(userId)), db.days(userId),
-                    line -> System.out.println("[user " + userId + "] " + line));
+                    line -> System.out.println("[user " + userId + "] " + line))
+                    .onProgress((done, total) -> progress.put(userId, new int[]{done, total}));
             syncer.syncSinceLast(today, INITIAL_DAYS);
             db.recordSync(userId, null, false);
         } catch (AuthException e) {

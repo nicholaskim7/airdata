@@ -55,8 +55,35 @@ public final class Syncer {
         sync(from, to, force, LocalDate.now());
     }
 
-    /** Syncs {@code from..to} inclusive. Days already cached are skipped unless {@code force} or recent. */
+    /** Days per chunk: each chunk is saved before the next starts, so an interrupted sync resumes where it stopped. */
+    static final int CHUNK_DAYS = 3;
+
+    /** Optional progress callback: (days done, days total). */
+    private java.util.function.BiConsumer<Integer, Integer> progress = (done, total) -> {};
+
+    public Syncer onProgress(java.util.function.BiConsumer<Integer, Integer> progress) {
+        this.progress = progress;
+        return this;
+    }
+
+    /**
+     * Syncs {@code from..to} inclusive, oldest first, in chunks of {@link #CHUNK_DAYS} that are each saved
+     * as soon as they finish. Days already cached are skipped unless {@code force} or recent.
+     */
     public synchronized void sync(LocalDate from, LocalDate to, boolean force, LocalDate today) throws IOException, InterruptedException {
+        int total = (int) java.time.temporal.ChronoUnit.DAYS.between(from, to) + 1;
+        int done = 0;
+        progress.accept(0, total);
+        for (LocalDate start = from; !start.isAfter(to); start = start.plusDays(CHUNK_DAYS)) {
+            LocalDate end = start.plusDays(CHUNK_DAYS - 1).isAfter(to) ? to : start.plusDays(CHUNK_DAYS - 1);
+            syncChunk(start, end, force, today);
+            done += (int) java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1;
+            progress.accept(done, total);
+        }
+        log.accept("Done.");
+    }
+
+    private void syncChunk(LocalDate from, LocalDate to, boolean force, LocalDate today) throws IOException, InterruptedException {
         LocalDate refreshFrom = today.minusDays(2); // recent days are still filling in
         TreeMap<LocalDate, DayRecord> days = new TreeMap<>();
         for (LocalDate d = from; !d.isAfter(to); d = d.plusDays(1)) {
@@ -65,7 +92,7 @@ public final class Syncer {
             days.put(d, new DayRecord(d));
         }
         if (days.isEmpty()) {
-            log.accept("All days " + from + " .. " + to + " are cached. Use --force to re-download.");
+            log.accept("  " + from + " .. " + to + " already cached (use --force to re-download)");
             return;
         }
         attempts = 0;
@@ -102,7 +129,6 @@ public final class Syncer {
             day.syncedAt = now;
             store.save(day);
         }
-        log.accept("Done.");
     }
 
     // ---------------------------------------------------------------- data types
@@ -206,19 +232,21 @@ public final class Syncer {
                 .formatted(day.date, day.date.plusDays(1));
         int[] sum = new int[1440], count = new int[1440], max = new int[1440];
         int samples = 0;
-        for (JsonNode dp : api.listAll("heart-rate", filter, 10000)) {
+        int[] samplesSeen = {0};
+        api.forEach("heart-rate", filter, 10000, dp -> {
             JsonNode h = dp.path("heartRate");
             Double bpm = Json.num(h, "beatsPerMinute");
-            if (bpm == null) continue;
+            if (bpm == null) return;
             LocalDateTime t = localSample(h.path("sampleTime"));
-            if (!t.toLocalDate().equals(day.date)) continue;
+            if (!t.toLocalDate().equals(day.date)) return;
             int minute = t.getHour() * 60 + t.getMinute();
             int b = (int) Math.round(bpm);
             sum[minute] += b;
             count[minute]++;
             max[minute] = Math.max(max[minute], b);
-            samples++;
-        }
+            samplesSeen[0]++;
+        });
+        samples = samplesSeen[0];
         for (int i = 0; i < 1440; i++) day.hrByMinute[i] = count[i] == 0 ? 0 : Math.round((float) sum[i] / count[i]);
         day.hrMaxByMinute = max;
         log.accept("  %-24s %d samples, %d minutes covered".formatted("heart-rate " + day.date, samples, day.heartRateMinutes()));

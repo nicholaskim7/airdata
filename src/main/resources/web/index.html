@@ -198,13 +198,23 @@ async function loadMe() {
 function renderBanners() {
   const me = state.me, b = [];
   if (!me) return;
-  if (me.needsReauth) b.push('Google access expired, so syncing has stopped. <a href="/auth/login">Sign in again</a>');
-  else if (me.syncing && !state.days.length) b.push('Importing your last 30 days from Google Health. This takes a minute or two.');
-  else if (me.syncing) b.push('Syncing…');
+  if (me.needsReauth) b.push(`Google access expired, so syncing has stopped. <a href="/auth/login?tz=${encodeURIComponent(TZ)}">Sign in again</a>`);
+  else if (me.syncing) {
+    const p = me.syncProgress, total = p && p.total, done = p ? p.done : 0;
+    const big = total > 5;
+    const pct = total ? Math.round(done / total * 100) : 0;
+    b.push(`${big ? `Importing your history from Google Health: ${done} of ${total} days` : 'Syncing…'}`
+      + (big ? `<div class="thinbar" style="margin-top:8px"><div style="flex:${Math.max(done, 0.01)};background:var(--series-1)"></div><div style="flex:${Math.max(total - done, 0.01)};background:var(--track)"></div></div>`
+             + `<div class="muted" style="margin-top:6px">${pct}% · keep this page open until it finishes. Days appear as they arrive.</div>` : ''));
+  }
   else if (me.lastSyncError) b.push(esc(me.lastSyncError));
   $('#banners').innerHTML = b.map((x) => `<div class="banner">${x}</div>`).join('');
   clearTimeout(pollTimer);
-  if (me.syncing) pollTimer = setTimeout(async () => { await loadMe(); if (!state.me.syncing) load(); }, 4000);
+  if (me.syncing) pollTimer = setTimeout(async () => {
+    const before = state.me.syncProgress?.done;
+    await loadMe();
+    if (!state.me.syncing || state.me.syncProgress?.done !== before) load(); // show days as they land
+  }, 4000);
 }
 
 async function load() {

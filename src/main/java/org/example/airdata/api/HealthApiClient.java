@@ -38,17 +38,23 @@ public final class HealthApiClient {
      */
     public List<JsonNode> listAll(String dataType, String filter, int pageSize) throws IOException, InterruptedException {
         List<JsonNode> out = new ArrayList<>();
+        forEach(dataType, filter, pageSize, out::add);
+        return out;
+    }
+
+    /** Like {@link #listAll} but hands over one data point at a time, so only one page is in memory. */
+    public void forEach(String dataType, String filter, int pageSize, java.util.function.Consumer<JsonNode> each)
+            throws IOException, InterruptedException {
         String pageToken = null;
         do {
             StringBuilder url = new StringBuilder(BASE).append(dataType).append("/dataPoints?pageSize=").append(pageSize);
             if (filter != null) url.append("&filter=").append(enc(filter));
             if (pageToken != null) url.append("&pageToken=").append(enc(pageToken));
             JsonNode page = get(url.toString());
-            page.path("dataPoints").forEach(out::add);
+            page.path("dataPoints").forEach(each);
             pageToken = page.path("nextPageToken").asText("");
             if (pageToken.isEmpty()) pageToken = null;
         } while (pageToken != null);
-        return out;
     }
 
     public JsonNode get(String url) throws IOException, InterruptedException {

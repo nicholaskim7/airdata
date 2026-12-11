@@ -39,3 +39,9 @@ build/
 .DS_Store
 ### airdata ###
 data/
+
+### secrets ###
+.env
+.env.*
+!.env.example
+.neon

@@ -128,7 +128,11 @@ public final class WebServer {
     private void login(Context ctx) {
         String state = Crypto.randomToken(24);
         String verifier = Crypto.randomToken(48);
-        setCookie(ctx, STATE_COOKIE, state + "." + verifier, "/auth", Duration.ofMinutes(10));
+        // The browser's time zone rides along so the very first sync knows what "today" is.
+        String tz = ctx.queryParam("tz");
+        String tzPart = tz != null && validZone(tz)
+                ? java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(tz.getBytes(StandardCharsets.UTF_8)) : "";
+        setCookie(ctx, STATE_COOKIE, state + "." + verifier + "." + tzPart, "/auth", Duration.ofMinutes(10));
         ctx.redirect(google.authorizationUrl(state, Crypto.pkceChallenge(verifier)));
     }
 
@@ -144,7 +148,16 @@ public final class WebServer {
             message(ctx, 400, "Sign-in expired", "Please try again.");
             return;
         }
-        String verifier = saved.substring(state.length() + 1);
+        String[] parts = saved.substring(state.length() + 1).split("\\.", -1);
+        String verifier = parts[0];
+        String tz = null;
+        if (parts.length > 1 && !parts[1].isEmpty()) {
+            try {
+                tz = new String(java.util.Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+            } catch (IllegalArgumentException ignored) {
+                // malformed: fall back to the stored zone
+            }
+        }
         JsonNode tokens = google.exchangeCode(code, verifier);
         GoogleAuth.Identity id = GoogleAuth.identity(tokens.path("id_token").asText());
         if (!id.emailVerified() || !config.emailAllowed(id.email())) {
@@ -166,6 +179,7 @@ public final class WebServer {
         String session = Crypto.randomToken(32);
         db.createSession(Crypto.sha256(session), user.id(), Instant.now().plus(SESSION_TTL));
         setCookie(ctx, SESSION_COOKIE, session, "/", SESSION_TTL);
+        if (tz != null && validZone(tz) && !tz.equals(user.timezone())) db.updateTimezone(user.id(), tz);
         sync.requestSync(user.id());
         ctx.redirect("/");
     }
@@ -190,6 +204,8 @@ public final class WebServer {
         o.put("lastSyncError", u.lastSyncError());
         o.put("needsReauth", u.needsReauth());
         o.put("syncing", sync.isSyncing(u.id()));
+        int[] p = sync.progress(u.id());
+        if (p != null) o.putObject("syncProgress").put("done", p[0]).put("total", p[1]);
         json(ctx, o);
     }
 
@@ -205,7 +221,10 @@ public final class WebServer {
         int days = 30;
         String d = ctx.queryParam("days");
         if (d != null) days = Math.max(1, Math.min(365, Integer.parseInt(d)));
-        List<DayMetrics> all = new MetricsEngine(u.profile()).compute(db.days(uid).all());
+        java.time.LocalDate today = java.time.LocalDate.now(SyncService.zone(u.timezone()));
+        List<DayMetrics> all = new MetricsEngine(u.profile()).compute(db.days(uid).all()).stream()
+                .filter(m -> !m.date().isAfter(today)) // never show "tomorrow" (e.g. a day created before the zone was known)
+                .toList();
         ObjectNode body = Json.MAPPER.createObjectNode();
         body.put("demo", false);
         body.put("lastSync", u.lastSyncAt() == null ? null : u.lastSyncAt().toString());
