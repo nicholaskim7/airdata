@@ -11,6 +11,15 @@ There are two ways to run it:
 > The old Fitbit Web API was shut down on Nov 2, 2026. This app uses its replacement,
 > `https://health.googleapis.com/v4`.
 
+> [!IMPORTANT]
+> **Recovery, Strain and Sleep are calculated by airdata. They are estimates, not validated scores.**
+> Fitbit Air's own scores (**Daily Readiness, Sleep Score and Cardio Load**) aren't available through the
+> Google Health API yet. They only exist inside the Fitbit app. So airdata builds Whoop-style scores itself
+> from the raw data the API does provide (HRV, resting heart rate, heart rate, sleep stages and so on).
+> The methods are established ones, but the weights and constants are our own choices. The numbers have not been
+> checked against Whoop or Fitbit and won't match either exactly. Use them to compare against your own trends, not
+> as medical or clinical measurements. See [How the metrics are computed](#how-the-metrics-are-computed).
+
 ## 1. Google Cloud setup (one time)
 
 1. Open the Fitbit/Google Health app on your phone and make sure your Fitbit Air is linked to Google Health.
@@ -46,8 +55,20 @@ Try it without an account: `airdata serve --demo` (generated data, labeled "Demo
 
 ## How the metrics are computed
 
-These follow the same ideas as Whoop, but they are **estimates, not Whoop's formulas**. All
-constants live at the top of `metrics/MetricsEngine.java`.
+**Why calculate them at all?** Fitbit's own Readiness, Sleep Score and Cardio Load would be the ground truth,
+but the Google Health API doesn't provide them. As of December 2026, requests for those data types are rejected
+as invalid, and none of them appear in the API's documentation. When Google adds them, airdata should switch to
+showing those instead.
+
+So these scores follow the same ideas as Whoop, but they are **estimates, not Whoop's or Fitbit's formulas**:
+- **Established methods:** HRV and resting HR compared against your own baseline (recovery), Banister TRIMP for
+  training load (strain), and the standard definition of sleep efficiency.
+- **Our own choices:** the recovery weights and curve, strain's 30% heart-rate-reserve floor and its point of
+  21, and the sleep-need formula. They're reasonable starting points that haven't been calibrated against anything.
+- **Accuracy:** trends (better or worse than *your* normal) are more meaningful than any single number. Recovery
+  improves as history builds up. With only a few nights of baseline, it can swing to extremes.
+
+All constants live at the top of `metrics/MetricsEngine.java`.
 
 **Recovery (0–100%)**: how ready your body is, judged against *your own* last 30 days.
 - HRV: last night's average RMSSD (`daily-heart-rate-variability`), compared with your baseline on a log scale. Weight 55%.
@@ -131,6 +152,31 @@ on Android, use Chrome's **⋮ → Add to Home screen**.
 - **Data freshness.** Data is at most ~30 minutes old, plus however long your phone takes to upload to Google.
   Opening the app also starts a sync.
 - **Keep `ENCRYPTION_KEY` safe.** If it changes, everyone has to sign in again; the synced data is kept.
+
+### Adding friends
+
+The app is multi-user, but only emails in `ALLOWED_EMAILS` can sign in. To invite someone:
+
+1. **Render:** go to the airdata service → **Environment** and add their Gmail to `ALLOWED_EMAILS`, comma-separated
+   with no spaces needed, e.g. `you@gmail.com,friend@gmail.com`. Saving redeploys the app.
+2. **Google Cloud:** go to **OAuth consent screen → Audience** and check the publishing status:
+   - **In production** (published): nothing more to do. Up to **100 users** can sign in without Google verifying
+     the app. They'll see "Google hasn't verified this app"; tell them to choose *Advanced → Go to airdata*.
+   - **Testing**: also add them under **Test users**. Their sign-in expires every 7 days, so publishing is better.
+3. **What your friend needs:**
+   - Their Fitbit linked to Google Health, and to sign in with *that* Google account.
+   - To set their own age and sex in ⚙ Settings, since strain depends on them.
+   - To keep the page open for 10–20 minutes during their first 30-day import.
+
+**Free-plan capacity:** a handful of people is fine. Each user adds about 5 MB of storage a year, and each sync
+takes 15–30 s. The limit to watch is Neon's 100 compute-hours a month. Each extra user keeps the database awake
+a little longer every 30 minutes, so check **Usage** in the Neon console after adding people.
+
+**Their data is your responsibility.** Friends' health data lives in your Render and Neon accounts. Tokens are
+encrypted and each person only sees their own data, and anyone can erase everything with **Delete account** in ⚙ Settings.
+
+**Beyond 100 users, or open sign-up:** Google has to verify the app's use of the health scopes (privacy policy,
+homepage, possibly a security assessment). After that, clear `ALLOWED_EMAILS` so anyone can sign up.
 
 ### Run the web app locally
 
